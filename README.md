@@ -177,3 +177,42 @@ Reveal rolling steps with labels, no raw command spam:
 ---
 
 *Verified on OpenClaw 2026.9.7 / gateway SIGUSR1 reload. Docs reference: `docs/channels/telegram/messaging.md`.*
+
+---
+
+## 9. Verified findings (2026-12-14, OpenClaw 2026.10.10) — why 💬 commentary rows never appear on some boxes
+
+**Root cause (proven from `dist` source):**
+
+```js
+progressPreambleEnabled = streamMode === "progress" && answerLane.stream
+```
+
+- The 💬 **commentary lane** exists only in `progress` mode, and only when `answerLane.stream` is active.
+- `answerLane.stream` requires the provider to emit **preamble items** (pre-tool commentary). Only providers with a native commentary channel (Codex/Responses style, or a CLI preamble bridge) do that. `openai-completions` style providers (e.g. subq, luna) do not → the 💬 lane never appears, no matter what the config says.
+- In `partial` mode the **answer text** live-streams into the draft instead; 💬 rows are not part of it.
+- `streaming.progress.commentary: true` therefore cannot conjure 💬 rows on such a box. Config is necessary, not sufficient.
+
+**Practical equivalent of live commentary** (works on any provider that supports answer streaming):
+`mode: "partial"` + agent instruction "after every tool step write one short Hinglish line in the answer" → those lines stream live. Verified 2026-12-14.
+
+**Gotcha:** a chat-level `/verbose on` re-adds raw `Exec` rows even with `toolProgress: false`. Use `/verbose off`.
+
+**Working Telegram config on this box:**
+
+```json
+{
+  "mode": "partial",
+  "chunkMode": "newline",
+  "progress": {
+    "toolProgress": false,
+    "commandText": "status",
+    "commentary": true,
+    "label": "auto",
+    "labels": ["🦋 soch rahi hoon", "🦋 khod rahi hoon", "🦋 check kar rahi hoon", "🦋 fix kar rahi hoon"],
+    "maxLines": 8,
+    "maxLineChars": 140
+  },
+  "preview": { "toolProgress": false }
+}
+```
